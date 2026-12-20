@@ -9,27 +9,35 @@
 * `_tools/mes_tool.py`：`.mes` 剧情/系统脚本导出与回封工具（669/669 文件已通过字节级往返校验，支持精确重算跳转表）。
 * `_tools/battle_dat_tool.py`：`AdvData/battle/BattleSetting/*.dat` 战斗配置表解码与回封工具（6/6 文件已通过字节级往返校验）。
 * `_tools/msg_tool/msg_tool.exe`：`.CRX` 图片与 `.PCK` 封包的导出、导入、解包与重打包工具。
-* `一键工具.bat`：交互式一键批处理菜单，支持自动备份、批量导出/解包与批量回封。
-* `work/`（运行 bat 时自动创建）：存放导出后的 JSON、TXT、PNG 及解包后的 PCK 目录。
+* `一键工具.bat`：交互式一键批处理菜单，支持自动防呆备份、错误日志落盘、批量导出/解包与全量回封。
+* `work/`（运行 bat 时自动创建）：存放导出后的 JSON、TXT、PNG、解包后的 PCK 目录，以及错误日志（`work/logs/`）。
 * `backup/`（运行 bat 回封前自动创建）：按需备份原始 `AdvData` 文件。
+
+> 说明：早期用于单独处理 `music` / `map_battle` / `btl_tutorial` 的 `日文脚本工具.bat` 功能已被新版 `一键工具.bat` 完全覆盖，统一使用 `一键工具.bat` 即可。
 
 ---
 
 ## 使用方式一：一键菜单（推荐）
 
-双击运行根目录下的 `一键工具.bat`，按数字菜单选择操作：
+双击运行根目录下的 `一键工具.bat`，按数字或字母菜单选择操作：
 
-1. **导出全部 `.mes` 脚本** → `work/mes_json/`（可选择 `gbk` 或 `cp932`）
+1. **导出全部 `.mes` 脚本** → `work/mes_json/`（可选择 `auto` / `gbk` / `cp932`，留空默认 `auto`）
 2. **回封全部 `.mes` 脚本** ← `work/mes_json/`（默认输出 `gbk`，与当前 `game.exe` 的 `黑体` + `GB2312_CHARSET` 一致）
-3. **解码 `BattleSetting/*.dat`** → `work/battle_txt/`
+3. **解码 `BattleSetting/*.dat`** → `work/battle_txt/`（留空默认 `auto`）
 4. **回封 `BattleSetting/*.dat`** ← `work/battle_txt/`
 5. **导出单个或全部 `.CRX` 图片** → `work/img_png/`
 6. **回封单个或全部 `.CRX` 图片** ← `work/img_png/`
 7. **解包单个 `.PCK` 封包** → `work/pck_unpacked/`
 8. **重打包单个 `.PCK` 封包** ← `work/pck_unpacked/`
-9. **备份原始文件** → `backup/AdvData/`
+9. **备份原始资源** → `backup/AdvData/`
+* **`A` 全量一键回封**：写回前自动防呆检查备份，并依次回封 `.mes` 与 `BattleSetting`。
+* **`E` 全量一键导出**：按指定编码依次导出全部 `.mes` 与 `BattleSetting`。
 
-> 提示：回封 `.mes` 或 `.dat` 前，建议先执行一次菜单 `9` 备份原始文件。
+### 防呆与错误日志说明
+* **写回前自动防呆**：执行 `.mes` 或 `BattleSetting` 回封前，会自动检查 `backup\AdvData\MES` 是否存在（不存在时提示自动备份），并校验对应的 `work\mes_json\*.json` / `work\battle_txt\*.txt` 是否存在，避免空跑或误覆盖。
+* **错误提示与日志落盘**：批量导出/回封 `.mes` 时若出现失败文件，终端会直接打印 `[失败] 文件名` 并统计跳过数量；详细报错信息会自动写入：
+  * `work\logs\mes_export_errors.log`
+  * `work\logs\mes_import_errors.log`
 
 ---
 
@@ -93,7 +101,7 @@ python _tools\battle_dat_tool.py encode-dir work\battle_txt AdvData\battle\Battl
   * `0x30..0x4A`：`[op][cstr\0]`（`0x46` 为明文文本）
   * `0x4B..0x4E`：`[op][enc_cstr\0]`（加密文本，`0x4C` 为人名，解密为 `(b + 0x20) & 0xFF`，加密为 `(b - 0x20) & 0xFF`）
   * `0x4F..0xFF`：`[op][u16 × 4]`（9 字节）
-* **避坑点**：现成工具 `msg-tool` 在回封部分文件（如 `s000120arc01.mes`、`btl_tutorial.mes`）时会报错 `Can't map an offset inside a changed section`，原因是这些文件的跳转表直接指向加密文本指令（`0x4D`）首字节。`_tools/mes_tool.py` 改为按 token 记录 `old_offset -> new_offset` 映射表，回封时精确重算每一条跳转偏移，669/669 文件通过字节级无损往返校验。
+* **避坑点**：现成工具 `msg-tool` 在回封部分文件（如 `s000120arc01.mes`、`btl_tutorial.mes`）时会报错 `Can't map an offset inside a changed section`，原因是这些文件的跳转表直接指向加密文本指令（`0x4D`）首字节；同时其 `import` 阶段会忽略 `-e gbk` 并按 Shift-JIS 输出警告。`_tools/mes_tool.py` 改为按 token 记录 `old_offset -> new_offset` 映射表，回封时精确重算每一条跳转偏移，669/669 文件通过字节级无损往返校验。
 
 ### 3. `AdvData/battle/BattleSetting/*.dat` 战斗配置表（自研 `_tools/battle_dat_tool.py`）
 * **文件结构**：前两行为明文 ASCII 头（如 `CNV_BATTLE`、`ITEMDATA`、`CASTOFF`、`UNST` 等）；从第 3 行起，每行除换行符（`CR`/`LF`）外的每个字节均做了 `+1` 偏移混淆。
@@ -108,6 +116,5 @@ python _tools\battle_dat_tool.py encode-dir work\battle_txt AdvData\battle\Battl
 ## 注意事项
 
 * **编码说明**：当前 `game.exe` 的 5 处 `CreateFontA` 已改为 `黑体` + `0x86`（`GB2312_CHARSET`），因此回封文本统一使用 `gbk` 即可正常显示中文。
-* **编码补充**：`一键工具.bet`内已内置自动识别编码。
-* **为什么 `.mes` 不用 `msg-tool` 回封**：`msg-tool` 在处理部分跳转表直接指向文本指令首字节（`0x4D`）的文件（如 `s000120arc01.mes`、`btl_tutorial.mes`）时会报错 `Can't map an offset inside a changed section`；改用 `_tools/mes_tool.py` 可避免该问题。
+* **为什么 `.mes` 不用 `msg-tool` 回封**：`msg-tool` 在处理部分跳转表直接指向文本指令首字节（`0x4D`）的文件（如 `s000120arc01.mes`、`btl_tutorial.mes`）时会报错 `Can't map an offset inside a changed section`，且 `import` 阶段会忽略 `-e gbk`；改用 `_tools/mes_tool.py` 可避免这些问题。
 * **实机验证**：如果修改后的文本长度与原文差异较大，回封后建议进游戏过一遍对应剧情与选项，确认换行与分支跳转正常。
