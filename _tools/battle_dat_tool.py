@@ -33,17 +33,30 @@ def _shift_bytes(data: bytes, delta: int) -> bytes:
     return b"\n".join(out_lines)
 
 
+def _detect_encoding(data: bytes) -> str:
+    # Try strict UTF-8 first, then GBK (most existing BattleSetting files), then CP932.
+    for enc in ("utf-8", "gbk", "cp932"):
+        try:
+            data.decode(enc, errors="strict")
+            return enc
+        except UnicodeDecodeError:
+            continue
+    return "gbk"
+
+
 def decode_file(src: Path, dst: Path, encoding: str) -> None:
     raw = src.read_bytes()
     dec = _shift_bytes(raw, -1)
-    text = dec.decode(encoding, errors="surrogateescape")
+    enc = _detect_encoding(dec) if encoding.lower() == "auto" else encoding
+    text = dec.decode(enc, errors="surrogateescape")
     dst.parent.mkdir(parents=True, exist_ok=True)
     dst.write_text(text, encoding="utf-8", newline="")
 
 
 def encode_file(src: Path, dst: Path, encoding: str) -> None:
     text = src.read_text(encoding="utf-8")
-    plain = text.encode(encoding, errors="surrogateescape")
+    enc_name = "gbk" if encoding.lower() == "auto" else encoding
+    plain = text.encode(enc_name, errors="surrogateescape")
     enc = _shift_bytes(plain, +1)
     dst.parent.mkdir(parents=True, exist_ok=True)
     dst.write_bytes(enc)
